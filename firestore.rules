@@ -1,0 +1,106 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Projects
+    match /projects/{projectId} {
+      function isValidProject(data) {
+        return data.name is string && data.name.size() <= 100 &&
+               data.ownerId == request.auth.uid &&
+               data.createdAt is timestamp &&
+               data.updatedAt is timestamp;
+      }
+
+      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidProject(request.resource.data);
+      allow update: if isSignedIn() && resource.data.ownerId == request.auth.uid && 
+                       request.resource.data.ownerId == resource.data.ownerId &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']);
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      // Messages subcollection
+      match /messages/{messageId} {
+        function isValidMessage(data) {
+          return data.role in ['user', 'assistant'] &&
+                 data.content is string && data.content.size() <= 20000 &&
+                 data.timestamp is timestamp;
+        }
+
+        // Allow read if user owns the message OR owns the parent project (fallback for legacy data)
+        allow read: if isSignedIn() && (
+          (resource.data.keys().hasAll(['ownerId']) && resource.data.ownerId == request.auth.uid) ||
+          get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+        );
+
+        allow create: if isSignedIn() && isValidMessage(request.resource.data) &&
+                        request.resource.data.ownerId == request.auth.uid &&
+                        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow update: if isSignedIn() && 
+                        (resource.data.ownerId == request.auth.uid || get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content']);
+      }
+
+      // Artifacts subcollection
+      match /artifacts/{artifactId} {
+        function isValidArtifact(data) {
+          return data.title is string && data.title.size() <= 200 &&
+                 data.type in ['code', 'chart', 'markdown', 'ui'] &&
+                 data.content is string && data.content.size() <= 1000000 &&
+                 data.version is int &&
+                 data.projectId == projectId &&
+                 data.createdAt is timestamp;
+        }
+
+        allow read: if isSignedIn() && (
+          (resource.data.keys().hasAll(['ownerId']) && resource.data.ownerId == request.auth.uid) ||
+          get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid
+        );
+
+        allow create: if isSignedIn() && isValidArtifact(request.resource.data) &&
+                        request.resource.data.ownerId == request.auth.uid &&
+                        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow update: if isSignedIn() && 
+                        (resource.data.ownerId == request.auth.uid || get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid) &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content', 'version', 'title']);
+      }
+    }
+
+    // Prompt Templates
+    match /templates/{templateId} {
+      function isValidTemplate(data) {
+        return data.keys().hasAll(['name', 'systemInstruction', 'ownerId', 'createdAt']) &&
+               data.keys().size() == 4 &&
+               data.name is string && data.name.size() <= 100 &&
+               data.systemInstruction is string && data.systemInstruction.size() <= 5000 &&
+               data.ownerId == request.auth.uid &&
+               data.createdAt is timestamp;
+      }
+
+      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidTemplate(request.resource.data);
+      allow update: if isSignedIn() && resource.data.ownerId == request.auth.uid &&
+                       isValidTemplate(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'systemInstruction']);
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

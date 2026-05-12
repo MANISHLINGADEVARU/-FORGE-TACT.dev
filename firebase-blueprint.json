@@ -1,0 +1,75 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A user's working session containing chat and artifacts.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single chat message in a project.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "ownerId": { "type": "string" },
+        "metadata": { "type": "object" }
+      },
+      "required": ["role", "content", "timestamp", "ownerId"]
+    },
+    "Artifact": {
+      "title": "Artifact",
+      "description": "A generated entity (code, chart, etc.) associated with a project.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "type": { "type": "string", "enum": ["code", "chart", "markdown", "ui"] },
+        "content": { "type": "string" },
+        "version": { "type": "integer" },
+        "projectId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "type", "content", "version", "projectId", "ownerId", "createdAt"]
+    },
+    "PromptTemplate": {
+      "title": "Prompt Template",
+      "description": "A saved system instruction for prompt engineering.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "systemInstruction": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "systemInstruction", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "projects": {
+      "schema": "Project",
+      "description": "Root collection for user projects."
+    },
+    "projects/{projectId}/messages": {
+      "schema": "Message",
+      "description": "Chat history for a specific project."
+    },
+    "projects/{projectId}/artifacts": {
+      "schema": "Artifact",
+      "description": "Generated artifacts for a specific project."
+    },
+    "templates": {
+      "schema": "PromptTemplate",
+      "description": "User-defined system instructions."
+    }
+  }
+}
